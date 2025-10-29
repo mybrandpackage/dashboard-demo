@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gamepad Pong Lab</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+      min-height: 100vh;
+      background: radial-gradient(circle at 15% 20%, #101014, #030303 65%);
+      color: #e6e6e6;
+    }
+
+    main {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5vmin;
+    }
+
+    canvas {
+      width: min(88vmin, 760px);
+      aspect-ratio: 7 / 4;
+      background: #000;
+      border: 8px solid #111;
+      border-radius: 18px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
+    }
+
+    aside {
+      background: rgba(12, 12, 16, 0.94);
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 2rem 1.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.75rem;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 2rem;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.2;
+    }
+
+    h1 span {
+      font-size: 0.6em;
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      color: #777;
+    }
+
+    #status {
+      font-size: 0.95rem;
+      line-height: 1.5;
+      background: rgba(22, 22, 30, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 1.1rem 1.25rem;
+      min-height: 6.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    #status p {
+      margin: 0;
+    }
+
+    section h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.1rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #9aa0b1;
+    }
+
+    #button-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+
+    .controller-card {
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 0.9rem 1.1rem;
+      background: rgba(18, 18, 26, 0.75);
+      display: grid;
+      gap: 0.4rem;
+    }
+
+    .controller-card header {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .controller-card header strong {
+      font-size: 0.95rem;
+    }
+
+    .controller-card header span {
+      font-size: 0.8rem;
+      color: #9aa0b1;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      font-size: 0.78rem;
+    }
+
+    .button-chip {
+      padding: 0.28rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .button-chip.active {
+      border-color: rgba(255, 255, 255, 0.4);
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    #axes {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .axis-list {
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 0.85rem 1.1rem;
+      background: rgba(18, 18, 26, 0.75);
+      font-size: 0.82rem;
+      display: grid;
+      gap: 0.35rem;
+    }
+
+    footer {
+      margin-top: auto;
+      font-size: 0.85rem;
+      color: rgba(226, 226, 226, 0.6);
+      line-height: 1.5;
+    }
+
+    @media (max-width: 900px) {
+      body {
+        grid-template-columns: 1fr;
+      }
+
+      aside {
+        border-left: none;
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="playfield" width="840" height="480" aria-label="Pong playfield"></canvas>
+  </main>
+  <aside>
+    <h1>
+      Gamepad Pong
+      <span>controller lab</span>
+    </h1>
+    <div id="status">
+      <p>Connect a controller and press any button to take over the left paddle.</p>
+      <p>The opponent is CPU-driven until a second controller signs in.</p>
+    </div>
+    <section>
+      <h2>Controllers</h2>
+      <div id="button-grid"></div>
+    </section>
+    <section>
+      <h2>Axes</h2>
+      <div id="axes"></div>
+    </section>
+    <footer>
+      Left paddle: Controller 1 (or W/S). Right paddle: Controller 2 when present, otherwise CPU. Use the left
+      stick or D-pad to move.
+    </footer>
+  </aside>
+
+  <script>
+    const canvas = document.getElementById("playfield");
+    const ctx = canvas.getContext("2d");
+    const status = document.getElementById("status");
+    const buttonGrid = document.getElementById("button-grid");
+    const axesContainer = document.getElementById("axes");
+
+    const field = {
+      width: canvas.width,
+      height: canvas.height,
+    };
+
+    const paddle = {
+      width: 12,
+      height: 82,
+      speed: 420,
+    };
+
+    const ball = {
+      x: field.width / 2,
+      y: field.height / 2,
+      radius: 6,
+      speed: 360,
+      vx: 0,
+      vy: 0,
+    };
+
+    const leftPaddle = {
+      x: 40,
+      y: field.height / 2 - paddle.height / 2,
+    };
+
+    const rightPaddle = {
+      x: field.width - 40 - paddle.width,
+      y: field.height / 2 - paddle.height / 2,
+    };
+
+    const scores = [0, 0];
+
+    const keyboard = {
+      w: false,
+      s: false,
+      arrowUp: false,
+      arrowDown: false,
+    };
+
+    const deadzone = 0.18;
+    let lastTime = performance.now();
+    let serveDirection = Math.random() < 0.5 ? -1 : 1;
+
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
+    }
+
+    function applyDeadzone(value, threshold = deadzone) {
+      return Math.abs(value) < threshold ? 0 : value;
+    }
+
+    function getConnectedPads() {
+      return Array.from(navigator.getGamepads()).filter(Boolean).sort((a, b) => a.index - b.index);
+    }
+
+    function resetBall(direction = serveDirection) {
+      ball.x = field.width / 2;
+      ball.y = field.height / 2;
+      const angle = (Math.random() * Math.PI) / 3 - Math.PI / 6;
+      const speed = 320 + Math.min(scores[0] + scores[1], 10) * 12;
+      ball.vx = Math.cos(angle) * speed * direction;
+      ball.vy = Math.sin(angle) * speed;
+      serveDirection = -direction;
+    }
+
+    function handleKeyboardInput(target) {
+      let direction = 0;
+      if (keyboard.w) direction -= 1;
+      if (keyboard.s) direction += 1;
+      target.y += direction * paddle.speed * deltaSeconds;
+    }
+
+    function handleArrowInput(target) {
+      let direction = 0;
+      if (keyboard.arrowUp) direction -= 1;
+      if (keyboard.arrowDown) direction += 1;
+      target.y += direction * paddle.speed * deltaSeconds;
+    }
+
+    function handleGamepadInput(pad, target) {
+      if (!pad) return;
+      const axis = applyDeadzone(pad.axes[1] ?? 0);
+      const extra = applyDeadzone(pad.axes[3] ?? 0);
+      let direction = axis;
+      if (Math.abs(extra) > Math.abs(direction)) {
+        direction = extra;
+      }
+
+      if (pad.buttons[12]?.pressed) {
+        direction -= 1;
+      }
+
+      if (pad.buttons[13]?.pressed) {
+        direction += 1;
+      }
+
+      direction = clamp(direction, -1, 1);
+      target.y += direction * paddle.speed * deltaSeconds;
+    }
+
+    function updateStatusPanel(pads) {
+      status.replaceChildren();
+      if (!pads.length) {
+        const line1 = document.createElement("p");
+        line1.textContent = "Connect a controller and press any button to take over the left paddle.";
+        const line2 = document.createElement("p");
+        line2.textContent = "The opponent is CPU-driven until a second controller signs in.";
+        status.append(line1, line2);
+        return;
+      }
+
+      const player1 = document.createElement("p");
+      player1.textContent = `Player 1 (left paddle): ${pads[0].id}`;
+      status.appendChild(player1);
+
+      const player2 = document.createElement("p");
+      if (pads[1]) {
+        player2.textContent = `Player 2 (right paddle): ${pads[1].id}`;
+      } else {
+        player2.textContent = "Opponent: CPU assist (connect a second controller to take over).";
+      }
+      status.appendChild(player2);
+
+      const prompt = document.createElement("p");
+      prompt.textContent = "Use the left stick or D-pad for precise control.";
+      status.appendChild(prompt);
+    }
+
+    function renderTelemetry(pads) {
+      buttonGrid.replaceChildren();
+      axesContainer.replaceChildren();
+
+      if (!pads.length) {
+        return;
+      }
+
+      pads.forEach((pad, idx) => {
+        const card = document.createElement("div");
+        card.className = "controller-card";
+
+        const header = document.createElement("header");
+        const title = document.createElement("strong");
+        title.textContent = pad.id;
+        const subtitle = document.createElement("span");
+        subtitle.textContent = `Player ${idx + 1}`;
+        header.append(title, subtitle);
+
+        const buttons = document.createElement("div");
+        buttons.className = "button-row";
+        pad.buttons.slice(0, 16).forEach((button, buttonIndex) => {
+          const chip = document.createElement("span");
+          chip.className = "button-chip";
+          chip.textContent = `B${buttonIndex}`;
+          if (button.pressed || button.value > 0.3) {
+            chip.classList.add("active");
+          }
+          buttons.appendChild(chip);
+        });
+
+        card.append(header, buttons);
+        buttonGrid.appendChild(card);
+
+        const axisList = document.createElement("div");
+        axisList.className = "axis-list";
+        pad.axes.slice(0, 4).forEach((value, axisIndex) => {
+          const axisItem = document.createElement("div");
+          axisItem.textContent = `Axis ${axisIndex}: ${value.toFixed(2)}`;
+          axisList.appendChild(axisItem);
+        });
+        axesContainer.appendChild(axisList);
+      });
+    }
+
+    function drawScene() {
+      ctx.clearRect(0, 0, field.width, field.height);
+
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, field.width, field.height);
+
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 18]);
+      ctx.beginPath();
+      ctx.moveTo(field.width / 2, 20);
+      ctx.lineTo(field.width / 2, field.height - 20);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(leftPaddle.x, leftPaddle.y, paddle.width, paddle.height);
+      ctx.fillRect(rightPaddle.x, rightPaddle.y, paddle.width, paddle.height);
+
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = "48px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(scores[0], field.width / 2 - 80, 70);
+      ctx.fillText(scores[1], field.width / 2 + 80, 70);
+    }
+
+    function constrainPaddles() {
+      leftPaddle.y = clamp(leftPaddle.y, 0, field.height - paddle.height);
+      rightPaddle.y = clamp(rightPaddle.y, 0, field.height - paddle.height);
+    }
+
+    function updateBall(dt) {
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+
+      if (ball.y - ball.radius < 0 && ball.vy < 0) {
+        ball.y = ball.radius;
+        ball.vy *= -1;
+      } else if (ball.y + ball.radius > field.height && ball.vy > 0) {
+        ball.y = field.height - ball.radius;
+        ball.vy *= -1;
+      }
+
+      if (
+        ball.x - ball.radius <= leftPaddle.x + paddle.width &&
+        ball.y + ball.radius >= leftPaddle.y &&
+        ball.y - ball.radius <= leftPaddle.y + paddle.height &&
+        ball.vx < 0
+      ) {
+        ball.x = leftPaddle.x + paddle.width + ball.radius;
+        const offset = (ball.y - (leftPaddle.y + paddle.height / 2)) / (paddle.height / 2);
+        ball.vx = Math.abs(ball.vx) * 1.02;
+        ball.vy += offset * 120;
+      }
+
+      if (
+        ball.x + ball.radius >= rightPaddle.x &&
+        ball.y + ball.radius >= rightPaddle.y &&
+        ball.y - ball.radius <= rightPaddle.y + paddle.height &&
+        ball.vx > 0
+      ) {
+        ball.x = rightPaddle.x - ball.radius;
+        const offset = (ball.y - (rightPaddle.y + paddle.height / 2)) / (paddle.height / 2);
+        ball.vx = -Math.abs(ball.vx) * 1.02;
+        ball.vy += offset * 120;
+      }
+
+      if (ball.x + ball.radius < 0) {
+        scores[1] += 1;
+        resetBall(1);
+      } else if (ball.x - ball.radius > field.width) {
+        scores[0] += 1;
+        resetBall(-1);
+      }
+    }
+
+    function updateAI(dt) {
+      const target = ball.y - paddle.height / 2;
+      const smoothing = 0.9;
+      const maxMove = paddle.speed * dt * 0.9;
+      const desired = clamp(target, 0, field.height - paddle.height);
+      const delta = desired - rightPaddle.y;
+      rightPaddle.y += clamp(delta * smoothing, -maxMove, maxMove);
+    }
+
+    function updateTelemetry() {
+      const pads = getConnectedPads();
+      updateStatusPanel(pads);
+      renderTelemetry(pads.slice(0, 2));
+      return pads;
+    }
+
+    let deltaSeconds = 0;
+
+    function tick(now) {
+      deltaSeconds = (now - lastTime) / 1000;
+      lastTime = now;
+
+      const pads = updateTelemetry();
+      const playerPad = pads[0];
+      const opponentPad = pads[1];
+
+      if (playerPad) {
+        handleGamepadInput(playerPad, leftPaddle);
+      } else {
+        handleKeyboardInput(leftPaddle);
+      }
+
+      if (opponentPad) {
+        handleGamepadInput(opponentPad, rightPaddle);
+      } else {
+        if (pads.length === 0) {
+          handleArrowInput(rightPaddle);
+        } else {
+          updateAI(deltaSeconds);
+        }
+      }
+
+      constrainPaddles();
+      updateBall(deltaSeconds);
+      drawScene();
+
+      requestAnimationFrame(tick);
+    }
+
+    resetBall(serveDirection);
+    requestAnimationFrame((time) => {
+      lastTime = time;
+      requestAnimationFrame(tick);
+    });
+
+    window.addEventListener("gamepadconnected", () => {
+      updateTelemetry();
+    });
+
+    window.addEventListener("gamepaddisconnected", () => {
+      updateTelemetry();
+    });
+
+    window.addEventListener("keydown", (event) => {
+      if (event.repeat) return;
+      if (event.code === "KeyW") keyboard.w = true;
+      if (event.code === "KeyS") keyboard.s = true;
+      if (event.code === "ArrowUp") keyboard.arrowUp = true;
+      if (event.code === "ArrowDown") keyboard.arrowDown = true;
+    });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.code === "KeyW") keyboard.w = false;
+      if (event.code === "KeyS") keyboard.s = false;
+      if (event.code === "ArrowUp") keyboard.arrowUp = false;
+      if (event.code === "ArrowDown") keyboard.arrowDown = false;
+    });
+  </script>
+</body>
+</html>
