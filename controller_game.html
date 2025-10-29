@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gamepad Playground</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font-family: "Segoe UI", Roboto, sans-serif;
+    }
+
+    body {
+      margin: 0;
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      min-height: 100vh;
+      background: radial-gradient(circle at top left, #151f2b, #0b0d11 60%);
+      color: #e8ecf5;
+    }
+
+    main {
+      position: relative;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      overflow: hidden;
+    }
+
+    canvas {
+      width: min(90vmin, 700px);
+      aspect-ratio: 1;
+      background: rgba(6, 11, 20, 0.8);
+      border: 2px solid rgba(93, 160, 255, 0.5);
+      border-radius: 16px;
+      box-shadow: 0 18px 60px rgba(12, 21, 33, 0.7);
+    }
+
+    aside {
+      padding: 1.5rem;
+      background: rgba(7, 10, 17, 0.85);
+      border-left: 1px solid rgba(93, 160, 255, 0.2);
+      display: flex;
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    h1 {
+      font-size: 1.9rem;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    h1 span {
+      font-size: 0.65em;
+      background: rgba(93, 160, 255, 0.2);
+      padding: 0.25em 0.6em;
+      border-radius: 999px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    #status {
+      font-size: 0.95rem;
+      line-height: 1.5;
+      background: rgba(16, 23, 38, 0.7);
+      padding: 1rem;
+      border-radius: 12px;
+      border: 1px solid rgba(93, 160, 255, 0.2);
+      min-height: 6rem;
+    }
+
+    #button-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.75rem;
+    }
+
+    .button-indicator {
+      background: rgba(29, 44, 68, 0.65);
+      border: 1px solid rgba(93, 160, 255, 0.25);
+      border-radius: 10px;
+      padding: 0.75rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.85rem;
+      transition: transform 0.1s ease, background 0.1s ease;
+    }
+
+    .button-indicator.active {
+      transform: scale(1.03);
+      background: rgba(93, 160, 255, 0.45);
+      border-color: rgba(152, 202, 255, 0.8);
+    }
+
+    #axes {
+      display: grid;
+      gap: 0.5rem;
+      font-size: 0.85rem;
+    }
+
+    .meter {
+      position: relative;
+      height: 8px;
+      background: rgba(29, 44, 68, 0.5);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .meter span {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(90deg, rgba(93, 160, 255, 0.1), rgba(93, 160, 255, 0.7));
+      transform-origin: left;
+    }
+
+    footer {
+      font-size: 0.8rem;
+      color: rgba(232, 236, 245, 0.6);
+    }
+
+    @media (max-width: 880px) {
+      body {
+        grid-template-columns: 1fr;
+      }
+
+      aside {
+        border-left: none;
+        border-top: 1px solid rgba(93, 160, 255, 0.2);
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <canvas id="playfield" width="700" height="700" aria-label="Playfield"></canvas>
+  </main>
+  <aside>
+    <h1>Gamepad Lab <span>beta</span></h1>
+    <div id="status">
+      Connect a controller and press any button to begin.
+    </div>
+    <section>
+      <h2>Buttons</h2>
+      <div id="button-grid"></div>
+    </section>
+    <section>
+      <h2>Axes</h2>
+      <div id="axes"></div>
+    </section>
+    <footer>
+      Tip: Use the left stick to steer the drone, A/B/X/Y to boost, and the triggers to adjust altitude.
+    </footer>
+  </aside>
+
+  <script>
+    const canvas = document.getElementById("playfield");
+    const ctx = canvas.getContext("2d");
+    const status = document.getElementById("status");
+    const buttonGrid = document.getElementById("button-grid");
+    const axesContainer = document.getElementById("axes");
+
+    const drone = {
+      x: canvas.width / 2,
+      y: canvas.height / 2,
+      z: 0,
+      angle: 0,
+      speed: 0,
+      maxSpeed: 5,
+      boost: 1,
+    };
+
+    const particles = [];
+
+    const buttonMeta = [
+      "A", "B", "X", "Y",
+      "LB", "RB", "LT", "RT",
+      "Back", "Start", "LS", "RS",
+      "Up", "Down", "Left", "Right"
+    ];
+
+    const buttonEls = buttonMeta.map((label, index) => {
+      const div = document.createElement("div");
+      div.className = "button-indicator";
+      div.innerHTML = `<span>${index}: ${label}</span><span>0.00</span>`;
+      buttonGrid.appendChild(div);
+      return div;
+    });
+
+    const axisEls = [];
+
+    const axisNames = [
+      "Left Stick X",
+      "Left Stick Y",
+      "Right Stick X",
+      "Right Stick Y"
+    ];
+
+    for (let i = 0; i < 4; i++) {
+      const wrapper = document.createElement("div");
+      const label = document.createElement("div");
+      label.textContent = `${i}: ${axisNames[i] ?? "Axis"}`;
+      const meter = document.createElement("div");
+      meter.className = "meter";
+      const span = document.createElement("span");
+      meter.appendChild(span);
+      wrapper.appendChild(label);
+      wrapper.appendChild(meter);
+      axesContainer.appendChild(wrapper);
+      axisEls.push({ label, meter: span });
+    }
+
+    let rafId;
+    let activeGamepadIndex = null;
+
+    function connectHandler(event) {
+      if (activeGamepadIndex === null) {
+        activeGamepadIndex = event.gamepad.index;
+        status.textContent = `Connected: ${event.gamepad.id}`;
+      }
+      requestAnimationFrame(update);
+    }
+
+    function disconnectHandler(event) {
+      if (event.gamepad.index === activeGamepadIndex) {
+        status.textContent = "Controller disconnected. Plug it back in and press any button.";
+        activeGamepadIndex = null;
+      }
+      cancelAnimationFrame(rafId);
+    }
+
+    function pollGamepad() {
+      const gamepads = navigator.getGamepads();
+      if (activeGamepadIndex !== null && gamepads[activeGamepadIndex]) {
+        return gamepads[activeGamepadIndex];
+      }
+
+      for (const pad of gamepads) {
+        if (pad) {
+          activeGamepadIndex = pad.index;
+          status.textContent = `Connected: ${pad.id}`;
+          return pad;
+        }
+      }
+      return null;
+    }
+
+    function update() {
+      const gamepad = pollGamepad();
+      if (!gamepad) {
+        status.textContent = "Waiting for a controller…";
+        rafId = requestAnimationFrame(update);
+        return;
+      }
+
+      const [lx = 0, ly = 0, rx = 0, ry = 0] = gamepad.axes;
+      const lt = (gamepad.buttons[6]?.value ?? 0);
+      const rt = (gamepad.buttons[7]?.value ?? 0);
+
+      const deadZone = 0.15;
+      const filteredLX = Math.abs(lx) > deadZone ? lx : 0;
+      const filteredLY = Math.abs(ly) > deadZone ? ly : 0;
+      const filteredRX = Math.abs(rx) > deadZone ? rx : 0;
+
+      drone.angle += filteredRX * 0.06;
+      drone.speed = Math.min(drone.maxSpeed * drone.boost, Math.hypot(filteredLX, filteredLY));
+
+      const direction = Math.atan2(filteredLY, filteredLX);
+      if (drone.speed > 0.05) {
+        drone.x += Math.cos(direction + drone.angle) * drone.speed * 5;
+        drone.y += Math.sin(direction + drone.angle) * drone.speed * 5;
+      }
+
+      drone.boost = gamepad.buttons[0]?.pressed || gamepad.buttons[1]?.pressed ? 1.6 : 1;
+      drone.z += (rt - lt) * 0.8;
+      drone.z = Math.max(-20, Math.min(20, drone.z));
+
+      if (drone.x < 0) drone.x = canvas.width;
+      if (drone.x > canvas.width) drone.x = 0;
+      if (drone.y < 0) drone.y = canvas.height;
+      if (drone.y > canvas.height) drone.y = 0;
+
+      updateButtons(gamepad.buttons);
+      updateAxes(gamepad.axes);
+      updateCanvas();
+
+      rafId = requestAnimationFrame(update);
+    }
+
+    function updateButtons(buttons = []) {
+      buttonEls.forEach((el, index) => {
+        const button = buttons[index];
+        const value = button ? button.value : 0;
+        const isPressed = button ? button.pressed : false;
+        el.lastElementChild.textContent = value.toFixed(2);
+        el.classList.toggle("active", isPressed);
+      });
+    }
+
+    function updateAxes(axes = []) {
+      axes.forEach((value, index) => {
+        const target = axisEls[index];
+        if (!target) return;
+        const clamped = Math.max(-1, Math.min(1, value));
+        target.meter.style.transform = `scaleX(${(clamped + 1) / 2})`;
+        target.meter.style.transformOrigin = clamped >= 0 ? "left" : "right";
+        target.label.textContent = `${index}: ${(axisNames[index] ?? "Axis")} (${clamped.toFixed(2)})`;
+      });
+    }
+
+    function updateCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "rgba(93, 160, 255, 0.08)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.strokeStyle = "rgba(93, 160, 255, 0.2)";
+      ctx.lineWidth = 1;
+      const gridSize = 50;
+      for (let x = 0; x <= canvas.width; x += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= canvas.height; y += gridSize) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(canvas.width, y);
+        ctx.stroke();
+      }
+
+      particles.push({
+        x: drone.x,
+        y: drone.y,
+        alpha: 1,
+        size: 6 + Math.abs(drone.z) * 0.6,
+      });
+
+      ctx.fillStyle = "rgba(93, 160, 255, 0.6)";
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.alpha -= 0.015;
+        p.size *= 0.97;
+        if (p.alpha <= 0.05) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = p.alpha;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(1, p.size), 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      ctx.save();
+      ctx.translate(drone.x, drone.y);
+      ctx.rotate(drone.angle);
+
+      const gradient = ctx.createLinearGradient(-20, -20, 20, 20);
+      gradient.addColorStop(0, "rgba(93, 160, 255, 0.3)");
+      gradient.addColorStop(1, "rgba(152, 202, 255, 0.9)");
+
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.moveTo(0, -26);
+      ctx.lineTo(26, 10);
+      ctx.lineTo(-26, 10);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(12, 19, 32, 0.9)";
+      ctx.beginPath();
+      ctx.arc(0, 0, 10 + Math.abs(drone.z) * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(93, 160, 255, 0.75)";
+      ctx.fillRect(-4, 12, 8, 18);
+      ctx.restore();
+
+      ctx.fillStyle = "rgba(232, 236, 245, 0.7)";
+      ctx.font = "16px 'Segoe UI', sans-serif";
+      ctx.fillText(`Altitude: ${drone.z.toFixed(1)}m`, 16, 26);
+      ctx.fillText("Left stick: steer | Right stick: rotate", 16, canvas.height - 32);
+    }
+
+    window.addEventListener("gamepadconnected", connectHandler);
+    window.addEventListener("gamepaddisconnected", disconnectHandler);
+
+    if (navigator.getGamepads().length > 0) {
+      status.textContent = "Checking controllers… press any button.";
+      requestAnimationFrame(update);
+    }
+
+    window.addEventListener("keydown", (event) => {
+      if (event.code === "Space") {
+        status.textContent = "Keyboard mode: use WASD + arrows.";
+      }
+    });
+  </script>
+</body>
+</html>
