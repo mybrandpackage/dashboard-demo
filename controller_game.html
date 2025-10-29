@@ -3,148 +3,189 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Gamepad Playground</title>
+  <title>Gamepad Pong Lab</title>
   <style>
     :root {
-      color-scheme: light dark;
+      color-scheme: dark;
       font-family: "Segoe UI", Roboto, sans-serif;
     }
 
     body {
       margin: 0;
       display: grid;
-      grid-template-columns: 2fr 1fr;
+      grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
       min-height: 100vh;
-      background: radial-gradient(circle at top left, #151f2b, #0b0d11 60%);
-      color: #e8ecf5;
+      background: radial-gradient(circle at 15% 20%, #101014, #030303 65%);
+      color: #e6e6e6;
     }
 
     main {
-      position: relative;
       display: flex;
-      justify-content: center;
       align-items: center;
-      overflow: hidden;
+      justify-content: center;
+      padding: 2.5vmin;
     }
 
     canvas {
-      width: min(90vmin, 700px);
-      aspect-ratio: 1;
-      background: rgba(6, 11, 20, 0.8);
-      border: 2px solid rgba(93, 160, 255, 0.5);
-      border-radius: 16px;
-      box-shadow: 0 18px 60px rgba(12, 21, 33, 0.7);
+      width: min(88vmin, 760px);
+      aspect-ratio: 7 / 4;
+      background: #000;
+      border: 8px solid #111;
+      border-radius: 18px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
     }
 
     aside {
-      padding: 1.5rem;
-      background: rgba(7, 10, 17, 0.85);
-      border-left: 1px solid rgba(93, 160, 255, 0.2);
+      background: rgba(12, 12, 16, 0.94);
+      border-left: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 2rem 1.75rem;
       display: flex;
       flex-direction: column;
-      gap: 1.5rem;
+      gap: 1.75rem;
     }
 
     h1 {
-      font-size: 1.9rem;
       margin: 0;
+      font-size: 2rem;
       display: flex;
-      align-items: center;
-      gap: 0.5rem;
+      flex-direction: column;
+      line-height: 1.2;
     }
 
     h1 span {
-      font-size: 0.65em;
-      background: rgba(93, 160, 255, 0.2);
-      padding: 0.25em 0.6em;
-      border-radius: 999px;
-      letter-spacing: 0.1em;
+      font-size: 0.6em;
+      letter-spacing: 0.28em;
       text-transform: uppercase;
+      color: #777;
     }
 
     #status {
       font-size: 0.95rem;
       line-height: 1.5;
-      background: rgba(16, 23, 38, 0.7);
-      padding: 1rem;
-      border-radius: 12px;
-      border: 1px solid rgba(93, 160, 255, 0.2);
-      min-height: 6rem;
+      background: rgba(22, 22, 30, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 14px;
+      padding: 1.1rem 1.25rem;
+      min-height: 6.5rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    #status p {
+      margin: 0;
+    }
+
+    section h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1.1rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #9aa0b1;
     }
 
     #button-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 0.75rem;
-    }
-
-    .button-indicator {
-      background: rgba(29, 44, 68, 0.65);
-      border: 1px solid rgba(93, 160, 255, 0.25);
-      border-radius: 10px;
-      padding: 0.75rem;
       display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.85rem;
-      transition: transform 0.1s ease, background 0.1s ease;
+      flex-direction: column;
+      gap: 1rem;
     }
 
-    .button-indicator.active {
-      transform: scale(1.03);
-      background: rgba(93, 160, 255, 0.45);
-      border-color: rgba(152, 202, 255, 0.8);
+    .controller-card {
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 0.9rem 1.1rem;
+      background: rgba(18, 18, 26, 0.75);
+      display: grid;
+      gap: 0.4rem;
+    }
+
+    .controller-card header {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+
+    .controller-card header strong {
+      font-size: 0.95rem;
+    }
+
+    .controller-card header span {
+      font-size: 0.8rem;
+      color: #9aa0b1;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .button-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      font-size: 0.78rem;
+    }
+
+    .button-chip {
+      padding: 0.28rem 0.6rem;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.04);
+    }
+
+    .button-chip.active {
+      border-color: rgba(255, 255, 255, 0.4);
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
     }
 
     #axes {
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .axis-list {
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      padding: 0.85rem 1.1rem;
+      background: rgba(18, 18, 26, 0.75);
+      font-size: 0.82rem;
       display: grid;
-      gap: 0.5rem;
-      font-size: 0.85rem;
-    }
-
-    .meter {
-      position: relative;
-      height: 8px;
-      background: rgba(29, 44, 68, 0.5);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .meter span {
-      position: absolute;
-      inset: 0;
-      background: linear-gradient(90deg, rgba(93, 160, 255, 0.1), rgba(93, 160, 255, 0.7));
-      transform-origin: left;
+      gap: 0.35rem;
     }
 
     footer {
-      font-size: 0.8rem;
-      color: rgba(232, 236, 245, 0.6);
+      margin-top: auto;
+      font-size: 0.85rem;
+      color: rgba(226, 226, 226, 0.6);
+      line-height: 1.5;
     }
 
-    @media (max-width: 880px) {
+    @media (max-width: 900px) {
       body {
         grid-template-columns: 1fr;
       }
 
       aside {
         border-left: none;
-        border-top: 1px solid rgba(93, 160, 255, 0.2);
+        border-top: 1px solid rgba(255, 255, 255, 0.08);
       }
     }
   </style>
 </head>
 <body>
   <main>
-    <canvas id="playfield" width="700" height="700" aria-label="Playfield"></canvas>
+    <canvas id="playfield" width="840" height="480" aria-label="Pong playfield"></canvas>
   </main>
   <aside>
-    <h1>Gamepad Lab <span>beta</span></h1>
+    <h1>
+      Gamepad Pong
+      <span>controller lab</span>
+    </h1>
     <div id="status">
-      Connect a controller and press any button to begin.
+      <p>Connect a controller and press any button to take over the left paddle.</p>
+      <p>The opponent is CPU-driven until a second controller signs in.</p>
     </div>
     <section>
-      <h2>Buttons</h2>
+      <h2>Controllers</h2>
       <div id="button-grid"></div>
     </section>
     <section>
@@ -152,7 +193,8 @@
       <div id="axes"></div>
     </section>
     <footer>
-      Tip: Steer with the left stick, feather the trigger for turbo, RB to drift, and tap A to jump into aerials.
+      Left paddle: Controller 1 (or W/S). Right paddle: Controller 2 when present, otherwise CPU. Use the left
+      stick or D-pad to move.
     </footer>
   </aside>
 
@@ -163,600 +205,334 @@
     const buttonGrid = document.getElementById("button-grid");
     const axesContainer = document.getElementById("axes");
 
-    const arena = {
-      width: 42,
-      depth: 72,
-      height: 24,
+    const field = {
+      width: canvas.width,
+      height: canvas.height,
     };
 
-    const projection = {
-      fov: 520,
-      depth: 80,
+    const paddle = {
+      width: 12,
+      height: 82,
+      speed: 420,
     };
-
-    const car = {
-      x: 0,
-      y: 0,
-      z: -arena.depth / 2 + 10,
-      angle: 0,
-      vx: 0,
-      vy: 0,
-      vz: 0,
-      drift: 0,
-      turbo: 0,
-      boostReserve: 85,
-    };
-
-    const carRadius = 3.3;
 
     const ball = {
-      x: 0,
-      y: 6,
-      z: 0,
+      x: field.width / 2,
+      y: field.height / 2,
+      radius: 6,
+      speed: 360,
       vx: 0,
       vy: 0,
-      vz: 0.45,
-      radius: 2.1,
-      spin: 0,
     };
 
-    const particles = [];
-
-    const score = {
-      player: 0,
-      arena: 0,
+    const leftPaddle = {
+      x: 40,
+      y: field.height / 2 - paddle.height / 2,
     };
 
-    let cameraSwing = 0;
+    const rightPaddle = {
+      x: field.width - 40 - paddle.width,
+      y: field.height / 2 - paddle.height / 2,
+    };
 
-    const buttonMeta = [
-      "A", "B", "X", "Y",
-      "LB", "RB", "LT", "RT",
-      "Back", "Start", "LS", "RS",
-      "Up", "Down", "Left", "Right"
-    ];
+    const scores = [0, 0];
 
-    const buttonEls = buttonMeta.map((label, index) => {
-      const div = document.createElement("div");
-      div.className = "button-indicator";
-      div.innerHTML = `<span>${index}: ${label}</span><span>0.00</span>`;
-      buttonGrid.appendChild(div);
-      return div;
-    });
+    const keyboard = {
+      w: false,
+      s: false,
+      arrowUp: false,
+      arrowDown: false,
+    };
 
-    const axisEls = [];
+    const deadzone = 0.18;
+    let lastTime = performance.now();
+    let serveDirection = Math.random() < 0.5 ? -1 : 1;
 
-    const axisNames = [
-      "Left Stick X",
-      "Left Stick Y",
-      "Right Stick X",
-      "Right Stick Y"
-    ];
-
-    for (let i = 0; i < 4; i++) {
-      const wrapper = document.createElement("div");
-      const label = document.createElement("div");
-      label.textContent = `${i}: ${axisNames[i] ?? "Axis"}`;
-      const meter = document.createElement("div");
-      meter.className = "meter";
-      const span = document.createElement("span");
-      meter.appendChild(span);
-      wrapper.appendChild(label);
-      wrapper.appendChild(meter);
-      axesContainer.appendChild(wrapper);
-      axisEls.push({ label, meter: span });
+    function clamp(value, min, max) {
+      return Math.max(min, Math.min(max, value));
     }
 
-    let rafId;
-    let activeGamepadIndex = null;
-    let lastTimestamp = performance.now();
-    let messageTimer = 0;
-    let overlayMessage = "";
-    let jumpLatch = false;
-
-    function connectHandler(event) {
-      if (activeGamepadIndex === null) {
-        activeGamepadIndex = event.gamepad.index;
-        status.textContent = `Connected: ${event.gamepad.id}`;
-      }
-      lastTimestamp = performance.now();
-      requestAnimationFrame(update);
+    function applyDeadzone(value, threshold = deadzone) {
+      return Math.abs(value) < threshold ? 0 : value;
     }
 
-    function disconnectHandler(event) {
-      if (event.gamepad.index === activeGamepadIndex) {
-        status.textContent = "Controller disconnected. Plug it back in and press any button.";
-        activeGamepadIndex = null;
-      }
-      cancelAnimationFrame(rafId);
+    function getConnectedPads() {
+      return Array.from(navigator.getGamepads()).filter(Boolean).sort((a, b) => a.index - b.index);
     }
 
-    function pollGamepad() {
-      const gamepads = navigator.getGamepads();
-      if (activeGamepadIndex !== null && gamepads[activeGamepadIndex]) {
-        return gamepads[activeGamepadIndex];
+    function resetBall(direction = serveDirection) {
+      ball.x = field.width / 2;
+      ball.y = field.height / 2;
+      const angle = (Math.random() * Math.PI) / 3 - Math.PI / 6;
+      const speed = 320 + Math.min(scores[0] + scores[1], 10) * 12;
+      ball.vx = Math.cos(angle) * speed * direction;
+      ball.vy = Math.sin(angle) * speed;
+      serveDirection = -direction;
+    }
+
+    function handleKeyboardInput(target) {
+      let direction = 0;
+      if (keyboard.w) direction -= 1;
+      if (keyboard.s) direction += 1;
+      target.y += direction * paddle.speed * deltaSeconds;
+    }
+
+    function handleArrowInput(target) {
+      let direction = 0;
+      if (keyboard.arrowUp) direction -= 1;
+      if (keyboard.arrowDown) direction += 1;
+      target.y += direction * paddle.speed * deltaSeconds;
+    }
+
+    function handleGamepadInput(pad, target) {
+      if (!pad) return;
+      const axis = applyDeadzone(pad.axes[1] ?? 0);
+      const extra = applyDeadzone(pad.axes[3] ?? 0);
+      let direction = axis;
+      if (Math.abs(extra) > Math.abs(direction)) {
+        direction = extra;
       }
 
-      for (const pad of gamepads) {
-        if (pad) {
-          activeGamepadIndex = pad.index;
-          status.textContent = `Connected: ${pad.id}`;
-          return pad;
-        }
+      if (pad.buttons[12]?.pressed) {
+        direction -= 1;
       }
-      return null;
+
+      if (pad.buttons[13]?.pressed) {
+        direction += 1;
+      }
+
+      direction = clamp(direction, -1, 1);
+      target.y += direction * paddle.speed * deltaSeconds;
     }
 
-    function announce(text) {
-      overlayMessage = text;
-      messageTimer = 2600;
-    }
-
-    function resetBall(towardPlayer = false) {
-      ball.x = 0;
-      ball.y = 6;
-      ball.z = 0;
-      ball.vx = (Math.random() - 0.5) * 0.6;
-      ball.vy = 0.2 + Math.random() * 0.2;
-      ball.vz = towardPlayer ? -0.75 : 0.75;
-      ball.spin = 0;
-    }
-
-    function projectPoint(x, y, z) {
-      const scale = projection.fov / (z + projection.depth);
-      return {
-        x: canvas.width / 2 + x * scale,
-        y: canvas.height * 0.82 - y * scale - z * 0.32 + cameraSwing * x * 0.4,
-        scale,
-      };
-    }
-
-    function update(timestamp = performance.now()) {
-      const now = timestamp;
-      const elapsed = now - lastTimestamp;
-      const dt = Math.max(0.5, Math.min(elapsed / 16.67, 2));
-      lastTimestamp = now;
-
-      const gamepad = pollGamepad();
-      if (!gamepad) {
-        status.textContent = "Waiting for a controller…";
-        rafId = requestAnimationFrame(update);
+    function updateStatusPanel(pads) {
+      status.replaceChildren();
+      if (!pads.length) {
+        const line1 = document.createElement("p");
+        line1.textContent = "Connect a controller and press any button to take over the left paddle.";
+        const line2 = document.createElement("p");
+        line2.textContent = "The opponent is CPU-driven until a second controller signs in.";
+        status.append(line1, line2);
         return;
       }
 
-      messageTimer = Math.max(0, messageTimer - elapsed);
-      if (messageTimer === 0) {
-        overlayMessage = "";
+      const player1 = document.createElement("p");
+      player1.textContent = `Player 1 (left paddle): ${pads[0].id}`;
+      status.appendChild(player1);
+
+      const player2 = document.createElement("p");
+      if (pads[1]) {
+        player2.textContent = `Player 2 (right paddle): ${pads[1].id}`;
+      } else {
+        player2.textContent = "Opponent: CPU assist (connect a second controller to take over).";
+      }
+      status.appendChild(player2);
+
+      const prompt = document.createElement("p");
+      prompt.textContent = "Use the left stick or D-pad for precise control.";
+      status.appendChild(prompt);
+    }
+
+    function renderTelemetry(pads) {
+      buttonGrid.replaceChildren();
+      axesContainer.replaceChildren();
+
+      if (!pads.length) {
+        return;
       }
 
-      const [lx = 0, ly = 0, rx = 0, ry = 0] = gamepad.axes;
-      const lt = gamepad.buttons[6]?.value ?? 0;
-      const rt = gamepad.buttons[7]?.value ?? 0;
+      pads.forEach((pad, idx) => {
+        const card = document.createElement("div");
+        card.className = "controller-card";
 
-      const deadZone = 0.18;
-      const filteredLX = Math.abs(lx) > deadZone ? lx : 0;
-      const filteredLY = Math.abs(ly) > deadZone ? ly : 0;
-      const filteredRX = Math.abs(rx) > deadZone ? rx : 0;
+        const header = document.createElement("header");
+        const title = document.createElement("strong");
+        title.textContent = pad.id;
+        const subtitle = document.createElement("span");
+        subtitle.textContent = `Player ${idx + 1}`;
+        header.append(title, subtitle);
 
-      const throttle = -filteredLY;
-      const steering = filteredLX;
-      const boostHeld = rt > 0.12;
-      const brakeHeld = lt > 0.2;
-      const driftHeld = gamepad.buttons[5]?.pressed ?? false; // RB
-      const jumpPressed = gamepad.buttons[0]?.pressed ?? false; // A
-
-      car.boostReserve += boostHeld ? -elapsed * 0.08 : elapsed * 0.06;
-      car.boostReserve = Math.max(0, Math.min(100, car.boostReserve));
-      const turboFactor = 0.16 + (boostHeld ? 0.28 * (car.boostReserve / 100) + 0.24 : 0);
-
-      const turnAssist = driftHeld ? 0.11 : 0.07;
-      car.angle += steering * (turnAssist + Math.min(0.03, Math.hypot(car.vx, car.vz) * 0.002));
-
-      const accel = turboFactor * throttle;
-      const sin = Math.sin(car.angle);
-      const cos = Math.cos(car.angle);
-      car.vx += sin * accel * dt;
-      car.vz += cos * accel * dt;
-
-      const driftFriction = driftHeld ? 0.9 : 0.94;
-      car.vx *= driftFriction;
-      car.vz *= driftFriction;
-
-      if (brakeHeld) {
-        car.vx *= 0.85;
-        car.vz *= 0.85;
-      }
-
-      if (driftHeld) {
-        car.vx += steering * cos * 0.12;
-        car.vz -= steering * sin * 0.12;
-      }
-
-      car.x += car.vx * dt;
-      car.z += car.vz * dt;
-
-      const xLimit = arena.width / 2 - 2.5;
-      const zLimit = arena.depth / 2 - 3.5;
-      if (car.x < -xLimit) {
-        car.x = -xLimit;
-        car.vx *= -0.4;
-      } else if (car.x > xLimit) {
-        car.x = xLimit;
-        car.vx *= -0.4;
-      }
-
-      if (car.z < -zLimit) {
-        car.z = -zLimit;
-        car.vz *= -0.35;
-      } else if (car.z > zLimit) {
-        car.z = zLimit;
-        car.vz *= -0.35;
-      }
-
-      car.vy -= 0.055 * dt;
-      car.y += car.vy * dt;
-      if (car.y < 0) {
-        if (car.vy < -0.3) {
-          particles.push({
-            x: car.x,
-            y: 0.2,
-            z: car.z,
-            vx: (Math.random() - 0.5) * 0.8,
-            vy: 0.4,
-            vz: (Math.random() - 0.5) * 0.8,
-            life: 1,
-            hue: 205,
-          });
-        }
-        car.y = 0;
-        car.vy = 0;
-      }
-
-      if (jumpPressed && !jumpLatch && car.y < 0.05) {
-        car.vy = 1.45 + turboFactor * 0.6;
-      }
-      jumpLatch = jumpPressed;
-
-      const speed = Math.hypot(car.vx, car.vz);
-      if (speed > 0.2) {
-        particles.push({
-          x: car.x - sin * 2.8,
-          y: car.y + 0.7,
-          z: car.z - cos * 2.8,
-          vx: -sin * 0.2 + (Math.random() - 0.5) * 0.3,
-          vy: 0.25 + boostHeld * 0.4,
-          vz: -cos * 0.2 + (Math.random() - 0.5) * 0.3,
-          life: 1,
-          hue: boostHeld ? 195 : 215,
+        const buttons = document.createElement("div");
+        buttons.className = "button-row";
+        pad.buttons.slice(0, 16).forEach((button, buttonIndex) => {
+          const chip = document.createElement("span");
+          chip.className = "button-chip";
+          chip.textContent = `B${buttonIndex}`;
+          if (button.pressed || button.value > 0.3) {
+            chip.classList.add("active");
+          }
+          buttons.appendChild(chip);
         });
-      }
 
-      ball.vy -= 0.045 * dt;
+        card.append(header, buttons);
+        buttonGrid.appendChild(card);
+
+        const axisList = document.createElement("div");
+        axisList.className = "axis-list";
+        pad.axes.slice(0, 4).forEach((value, axisIndex) => {
+          const axisItem = document.createElement("div");
+          axisItem.textContent = `Axis ${axisIndex}: ${value.toFixed(2)}`;
+          axisList.appendChild(axisItem);
+        });
+        axesContainer.appendChild(axisList);
+      });
+    }
+
+    function drawScene() {
+      ctx.clearRect(0, 0, field.width, field.height);
+
+      ctx.fillStyle = "#000";
+      ctx.fillRect(0, 0, field.width, field.height);
+
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 18]);
+      ctx.beginPath();
+      ctx.moveTo(field.width / 2, 20);
+      ctx.lineTo(field.width / 2, field.height - 20);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(leftPaddle.x, leftPaddle.y, paddle.width, paddle.height);
+      ctx.fillRect(rightPaddle.x, rightPaddle.y, paddle.width, paddle.height);
+
+      ctx.beginPath();
+      ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = "48px 'Courier New', monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(scores[0], field.width / 2 - 80, 70);
+      ctx.fillText(scores[1], field.width / 2 + 80, 70);
+    }
+
+    function constrainPaddles() {
+      leftPaddle.y = clamp(leftPaddle.y, 0, field.height - paddle.height);
+      rightPaddle.y = clamp(rightPaddle.y, 0, field.height - paddle.height);
+    }
+
+    function updateBall(dt) {
       ball.x += ball.vx * dt;
       ball.y += ball.vy * dt;
-      ball.z += ball.vz * dt;
 
-      const ballXLimit = arena.width / 2 - ball.radius;
-      const ballZLimit = arena.depth / 2 - ball.radius;
-      if (ball.x < -ballXLimit) {
-        ball.x = -ballXLimit;
-        ball.vx *= -0.8;
-      } else if (ball.x > ballXLimit) {
-        ball.x = ballXLimit;
-        ball.vx *= -0.8;
-      }
-
-      if (ball.y < ball.radius) {
+      if (ball.y - ball.radius < 0 && ball.vy < 0) {
         ball.y = ball.radius;
-        ball.vy *= -0.68;
-        ball.vx *= 0.96;
-        ball.vz *= 0.96;
-      } else if (ball.y > arena.height - ball.radius) {
-        ball.y = arena.height - ball.radius;
-        ball.vy *= -0.6;
+        ball.vy *= -1;
+      } else if (ball.y + ball.radius > field.height && ball.vy > 0) {
+        ball.y = field.height - ball.radius;
+        ball.vy *= -1;
       }
 
-      if (ball.z > ballZLimit) {
-        score.player += 1;
-        announce("Goal! You smashed it.");
-        resetBall(true);
-      } else if (ball.z < -ballZLimit) {
-        score.arena += 1;
-        announce("Own goal… shake it off.");
-        resetBall(false);
+      if (
+        ball.x - ball.radius <= leftPaddle.x + paddle.width &&
+        ball.y + ball.radius >= leftPaddle.y &&
+        ball.y - ball.radius <= leftPaddle.y + paddle.height &&
+        ball.vx < 0
+      ) {
+        ball.x = leftPaddle.x + paddle.width + ball.radius;
+        const offset = (ball.y - (leftPaddle.y + paddle.height / 2)) / (paddle.height / 2);
+        ball.vx = Math.abs(ball.vx) * 1.02;
+        ball.vy += offset * 120;
       }
 
-      const dx = ball.x - car.x;
-      const dz = ball.z - car.z;
-      const dist = Math.hypot(dx, dz);
-      const minDist = carRadius + ball.radius;
-      if (dist < minDist) {
-        const nx = dx / (dist || 0.0001);
-        const nz = dz / (dist || 0.0001);
-        const penetration = minDist - dist;
-        ball.x += nx * penetration;
-        ball.z += nz * penetration;
-
-        const relativeX = ball.vx - car.vx;
-        const relativeZ = ball.vz - car.vz;
-        const impact = -(relativeX * nx + relativeZ * nz) + speed * 0.4;
-        if (impact > 0) {
-          ball.vx += nx * impact * 0.9;
-          ball.vz += nz * impact * 0.9;
-        }
-        ball.vy = Math.max(ball.vy, car.vy * 0.6 + Math.abs(throttle) * 0.5 + (boostHeld ? 0.6 : 0));
-        ball.spin = filteredRX * 0.5 + steering * 0.4;
-
-        particles.push({
-          x: ball.x,
-          y: ball.y,
-          z: ball.z,
-          vx: nx * 0.6,
-          vy: 0.35,
-          vz: nz * 0.6,
-          life: 1,
-          hue: 32,
-        });
+      if (
+        ball.x + ball.radius >= rightPaddle.x &&
+        ball.y + ball.radius >= rightPaddle.y &&
+        ball.y - ball.radius <= rightPaddle.y + paddle.height &&
+        ball.vx > 0
+      ) {
+        ball.x = rightPaddle.x - ball.radius;
+        const offset = (ball.y - (rightPaddle.y + paddle.height / 2)) / (paddle.height / 2);
+        ball.vx = -Math.abs(ball.vx) * 1.02;
+        ball.vy += offset * 120;
       }
 
-      ball.vx *= 0.998;
-      ball.vz *= 0.998;
-      ball.vy *= 0.995;
-      ball.spin *= 0.97;
-
-      cameraSwing = cameraSwing * 0.88 + steering * 0.18;
-
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.life -= elapsed * 0.0014;
-        if (p.life <= 0) {
-          particles.splice(i, 1);
-          continue;
-        }
-        p.x += p.vx * dt;
-        p.y += p.vy * dt;
-        p.z += p.vz * dt;
-        p.vy -= 0.04 * dt;
+      if (ball.x + ball.radius < 0) {
+        scores[1] += 1;
+        resetBall(1);
+      } else if (ball.x - ball.radius > field.width) {
+        scores[0] += 1;
+        resetBall(-1);
       }
+    }
 
-      updateButtons(gamepad.buttons);
-      updateAxes(gamepad.axes);
-      updateCanvas();
+    function updateAI(dt) {
+      const target = ball.y - paddle.height / 2;
+      const smoothing = 0.9;
+      const maxMove = paddle.speed * dt * 0.9;
+      const desired = clamp(target, 0, field.height - paddle.height);
+      const delta = desired - rightPaddle.y;
+      rightPaddle.y += clamp(delta * smoothing, -maxMove, maxMove);
+    }
 
-      if (overlayMessage) {
-        status.innerHTML = `<strong>${overlayMessage}</strong><br>Score ${score.player} - ${score.arena}`;
+    function updateTelemetry() {
+      const pads = getConnectedPads();
+      updateStatusPanel(pads);
+      renderTelemetry(pads.slice(0, 2));
+      return pads;
+    }
+
+    let deltaSeconds = 0;
+
+    function tick(now) {
+      deltaSeconds = (now - lastTime) / 1000;
+      lastTime = now;
+
+      const pads = updateTelemetry();
+      const playerPad = pads[0];
+      const opponentPad = pads[1];
+
+      if (playerPad) {
+        handleGamepadInput(playerPad, leftPaddle);
       } else {
-        status.textContent = `Connected: ${gamepad.id} | Score ${score.player} - ${score.arena}`;
+        handleKeyboardInput(leftPaddle);
       }
 
-      rafId = requestAnimationFrame(update);
-    }
-
-    function updateButtons(buttons = []) {
-      buttonEls.forEach((el, index) => {
-        const button = buttons[index];
-        const value = button ? button.value : 0;
-        const isPressed = button ? button.pressed : false;
-        el.lastElementChild.textContent = value.toFixed(2);
-        el.classList.toggle("active", isPressed);
-      });
-    }
-
-    function updateAxes(axes = []) {
-      axes.forEach((value, index) => {
-        const target = axisEls[index];
-        if (!target) return;
-        const clamped = Math.max(-1, Math.min(1, value));
-        target.meter.style.transform = `scaleX(${(clamped + 1) / 2})`;
-        target.meter.style.transformOrigin = clamped >= 0 ? "left" : "right";
-        target.label.textContent = `${index}: ${(axisNames[index] ?? "Axis")} (${clamped.toFixed(2)})`;
-      });
-    }
-
-    function drawPolygon(points, stroke = true, fill = false, fillStyle = "") {
-      if (points.length === 0) return;
-      ctx.beginPath();
-      ctx.moveTo(points[0].x, points[0].y);
-      for (let i = 1; i < points.length; i++) {
-        ctx.lineTo(points[i].x, points[i].y);
-      }
-      ctx.closePath();
-      if (fill) {
-        const previous = ctx.fillStyle;
-        if (fillStyle) ctx.fillStyle = fillStyle;
-        ctx.fill();
-        ctx.fillStyle = previous;
-      }
-      if (stroke) {
-        ctx.stroke();
-      }
-    }
-
-    function updateCanvas() {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-      const background = ctx.createLinearGradient(0, 0, 0, canvas.height);
-      background.addColorStop(0, "#090c13");
-      background.addColorStop(0.55, "#0b1321");
-      background.addColorStop(1, "#04070d");
-      ctx.fillStyle = background;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-      const floorCorners = [
-        projectPoint(-arena.width / 2, 0, -arena.depth / 2),
-        projectPoint(arena.width / 2, 0, -arena.depth / 2),
-        projectPoint(arena.width / 2, 0, arena.depth / 2),
-        projectPoint(-arena.width / 2, 0, arena.depth / 2),
-      ];
-
-      ctx.strokeStyle = "rgba(109, 180, 255, 0.28)";
-      ctx.lineWidth = 2;
-      drawPolygon(floorCorners, true, true, "rgba(20, 34, 58, 0.75)");
-
-      ctx.strokeStyle = "rgba(109, 180, 255, 0.18)";
-      ctx.lineWidth = 1;
-      for (let i = -2; i <= 2; i++) {
-        const offset = (arena.width / 2) * (i / 3);
-        const front = projectPoint(offset, 0, -arena.depth / 2);
-        const back = projectPoint(offset, 0, arena.depth / 2);
-        ctx.beginPath();
-        ctx.moveTo(front.x, front.y);
-        ctx.lineTo(back.x, back.y);
-        ctx.stroke();
+      if (opponentPad) {
+        handleGamepadInput(opponentPad, rightPaddle);
+      } else {
+        if (pads.length === 0) {
+          handleArrowInput(rightPaddle);
+        } else {
+          updateAI(deltaSeconds);
+        }
       }
 
-      const midFront = projectPoint(-arena.width / 2, 0, 0);
-      const midBack = projectPoint(arena.width / 2, 0, 0);
-      ctx.strokeStyle = "rgba(255, 207, 111, 0.45)";
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.moveTo(midFront.x, midFront.y);
-      ctx.lineTo(midBack.x, midBack.y);
-      ctx.stroke();
+      constrainPaddles();
+      updateBall(deltaSeconds);
+      drawScene();
 
-      const goalHeight = 12;
-      const goalWidth = arena.width - 6;
-      const goalFrontLeft = projectPoint(-goalWidth / 2, goalHeight, arena.depth / 2);
-      const goalFrontRight = projectPoint(goalWidth / 2, goalHeight, arena.depth / 2);
-      const goalBackLeft = projectPoint(-goalWidth / 2, goalHeight, -arena.depth / 2);
-      const goalBackRight = projectPoint(goalWidth / 2, goalHeight, -arena.depth / 2);
-
-      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
-      ctx.lineWidth = 2;
-      drawPolygon([
-        projectPoint(-goalWidth / 2, 0, arena.depth / 2),
-        projectPoint(goalWidth / 2, 0, arena.depth / 2),
-        goalFrontRight,
-        goalFrontLeft,
-      ]);
-
-      drawPolygon([
-        projectPoint(-goalWidth / 2, 0, -arena.depth / 2),
-        projectPoint(goalWidth / 2, 0, -arena.depth / 2),
-        goalBackRight,
-        goalBackLeft,
-      ]);
-
-      ctx.globalAlpha = 0.4;
-      particles.forEach((p) => {
-        const { x, y, scale } = projectPoint(p.x, p.y, p.z);
-        ctx.beginPath();
-        ctx.fillStyle = `hsla(${p.hue}, 90%, 65%, ${Math.max(0.1, p.life)})`;
-        ctx.arc(x, y, Math.max(1.5, 12 * scale * p.life), 0, Math.PI * 2);
-        ctx.fill();
-      });
-      ctx.globalAlpha = 1;
-
-      const carLength = 6;
-      const carWidth = 3.8;
-      const carHeight = 2.2;
-      const sin = Math.sin(car.angle);
-      const cos = Math.cos(car.angle);
-      const transformLocal = (lx, ly, lz = 0) => {
-        return projectPoint(
-          car.x + lx * sin + ly * cos,
-          car.y + lz,
-          car.z + lx * cos - ly * sin
-        );
-      };
-
-      const carBody = [
-        transformLocal(carLength / 2, carWidth / 2, 0.6),
-        transformLocal(carLength / 2, -carWidth / 2, 0.6),
-        transformLocal(-carLength / 2, -carWidth / 2, 0.3),
-        transformLocal(-carLength / 2, carWidth / 2, 0.3),
-      ];
-
-      ctx.strokeStyle = "rgba(120, 190, 255, 0.85)";
-      ctx.lineWidth = 2;
-      ctx.fillStyle = "rgba(44, 120, 255, 0.55)";
-      drawPolygon(carBody, true, true);
-
-      const roof = [
-        transformLocal(0.8, 1.2, carHeight),
-        transformLocal(1.4, -1.2, carHeight - 0.3),
-        transformLocal(-2, -1.1, carHeight - 0.6),
-        transformLocal(-2.4, 1.1, carHeight - 0.4),
-      ];
-      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
-      drawPolygon(roof, false, true);
-
-      const wheelOffsets = [
-        [carLength / 2 - 1.2, carWidth / 2 + 0.6],
-        [carLength / 2 - 1.2, -carWidth / 2 - 0.6],
-        [-carLength / 2 + 0.8, carWidth / 2 + 0.6],
-        [-carLength / 2 + 0.8, -carWidth / 2 - 0.6],
-      ];
-      ctx.fillStyle = "rgba(20, 26, 35, 0.95)";
-      wheelOffsets.forEach(([lx, ly]) => {
-        const { x, y, scale } = transformLocal(lx, ly, 0.2);
-        const radius = 10 * scale;
-        ctx.beginPath();
-        ctx.arc(x, y, radius, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = "rgba(120, 190, 255, 0.5)";
-        ctx.stroke();
-      });
-
-      const ballPos = projectPoint(ball.x, ball.y, ball.z);
-      const shadow = projectPoint(ball.x, 0, ball.z);
-      const ballSize = Math.max(8, ball.radius * 10 * ballPos.scale);
-
-      const shadowSize = Math.max(6, ball.radius * 12 * shadow.scale);
-      const shadowGradient = ctx.createRadialGradient(
-        shadow.x,
-        shadow.y,
-        0,
-        shadow.x,
-        shadow.y,
-        shadowSize
-      );
-      shadowGradient.addColorStop(0, "rgba(12, 18, 28, 0.6)");
-      shadowGradient.addColorStop(1, "rgba(12, 18, 28, 0)");
-      ctx.fillStyle = shadowGradient;
-      ctx.beginPath();
-      ctx.arc(shadow.x, shadow.y, shadowSize, 0, Math.PI * 2);
-      ctx.fill();
-
-      const ballGradient = ctx.createRadialGradient(
-        ballPos.x - ball.spin * 6,
-        ballPos.y - ball.spin * 4,
-        ballSize * 0.3,
-        ballPos.x,
-        ballPos.y,
-        ballSize
-      );
-      ballGradient.addColorStop(0, "#ffe29f");
-      ballGradient.addColorStop(0.4, "#ffc15c");
-      ballGradient.addColorStop(1, "rgba(255, 120, 48, 0.75)");
-      ctx.fillStyle = ballGradient;
-      ctx.beginPath();
-      ctx.arc(ballPos.x, ballPos.y, ballSize, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.fillStyle = "rgba(232, 236, 245, 0.8)";
-      ctx.font = "18px 'Segoe UI', sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillText(`Arena ${score.arena}`, canvas.width * 0.22, 34);
-      ctx.fillText(`You ${score.player}`, canvas.width * 0.78, 34);
-      ctx.font = "14px 'Segoe UI', sans-serif";
-      ctx.fillText("LS: steer / throttle · RT: boost · LT: brake · RB: drift · A: jump", canvas.width / 2, canvas.height - 22);
-      ctx.textAlign = "left";
+      requestAnimationFrame(tick);
     }
 
-    window.addEventListener("gamepadconnected", connectHandler);
-    window.addEventListener("gamepaddisconnected", disconnectHandler);
+    resetBall(serveDirection);
+    requestAnimationFrame((time) => {
+      lastTime = time;
+      requestAnimationFrame(tick);
+    });
 
-    if (navigator.getGamepads().length > 0) {
-      status.textContent = "Checking controllers… press any button.";
-      lastTimestamp = performance.now();
-      requestAnimationFrame(update);
-    }
+    window.addEventListener("gamepadconnected", () => {
+      updateTelemetry();
+    });
+
+    window.addEventListener("gamepaddisconnected", () => {
+      updateTelemetry();
+    });
 
     window.addEventListener("keydown", (event) => {
-      if (event.code === "Space") {
-        status.textContent = "Keyboard mode: use WASD + arrows.";
-      }
+      if (event.repeat) return;
+      if (event.code === "KeyW") keyboard.w = true;
+      if (event.code === "KeyS") keyboard.s = true;
+      if (event.code === "ArrowUp") keyboard.arrowUp = true;
+      if (event.code === "ArrowDown") keyboard.arrowDown = true;
+    });
+
+    window.addEventListener("keyup", (event) => {
+      if (event.code === "KeyW") keyboard.w = false;
+      if (event.code === "KeyS") keyboard.s = false;
+      if (event.code === "ArrowUp") keyboard.arrowUp = false;
+      if (event.code === "ArrowDown") keyboard.arrowDown = false;
     });
   </script>
 </body>
