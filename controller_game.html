@@ -152,7 +152,7 @@
       <div id="axes"></div>
     </section>
     <footer>
-      Tip: Use the left stick to steer the drone, A/B/X/Y to boost, and the triggers to adjust altitude.
+      Tip: Steer with the left stick, feather the trigger for turbo, RB to drift, and tap A to jump into aerials.
     </footer>
   </aside>
 
@@ -163,17 +163,51 @@
     const buttonGrid = document.getElementById("button-grid");
     const axesContainer = document.getElementById("axes");
 
-    const drone = {
-      x: canvas.width / 2,
-      y: canvas.height / 2,
-      z: 0,
+    const arena = {
+      width: 42,
+      depth: 72,
+      height: 24,
+    };
+
+    const projection = {
+      fov: 520,
+      depth: 80,
+    };
+
+    const car = {
+      x: 0,
+      y: 0,
+      z: -arena.depth / 2 + 10,
       angle: 0,
-      speed: 0,
-      maxSpeed: 5,
-      boost: 1,
+      vx: 0,
+      vy: 0,
+      vz: 0,
+      drift: 0,
+      turbo: 0,
+      boostReserve: 85,
+    };
+
+    const carRadius = 3.3;
+
+    const ball = {
+      x: 0,
+      y: 6,
+      z: 0,
+      vx: 0,
+      vy: 0,
+      vz: 0.45,
+      radius: 2.1,
+      spin: 0,
     };
 
     const particles = [];
+
+    const score = {
+      player: 0,
+      arena: 0,
+    };
+
+    let cameraSwing = 0;
 
     const buttonMeta = [
       "A", "B", "X", "Y",
@@ -215,12 +249,17 @@
 
     let rafId;
     let activeGamepadIndex = null;
+    let lastTimestamp = performance.now();
+    let messageTimer = 0;
+    let overlayMessage = "";
+    let jumpLatch = false;
 
     function connectHandler(event) {
       if (activeGamepadIndex === null) {
         activeGamepadIndex = event.gamepad.index;
         status.textContent = `Connected: ${event.gamepad.id}`;
       }
+      lastTimestamp = performance.now();
       requestAnimationFrame(update);
     }
 
@@ -248,7 +287,36 @@
       return null;
     }
 
-    function update() {
+    function announce(text) {
+      overlayMessage = text;
+      messageTimer = 2600;
+    }
+
+    function resetBall(towardPlayer = false) {
+      ball.x = 0;
+      ball.y = 6;
+      ball.z = 0;
+      ball.vx = (Math.random() - 0.5) * 0.6;
+      ball.vy = 0.2 + Math.random() * 0.2;
+      ball.vz = towardPlayer ? -0.75 : 0.75;
+      ball.spin = 0;
+    }
+
+    function projectPoint(x, y, z) {
+      const scale = projection.fov / (z + projection.depth);
+      return {
+        x: canvas.width / 2 + x * scale,
+        y: canvas.height * 0.82 - y * scale - z * 0.32 + cameraSwing * x * 0.4,
+        scale,
+      };
+    }
+
+    function update(timestamp = performance.now()) {
+      const now = timestamp;
+      const elapsed = now - lastTimestamp;
+      const dt = Math.max(0.5, Math.min(elapsed / 16.67, 2));
+      lastTimestamp = now;
+
       const gamepad = pollGamepad();
       if (!gamepad) {
         status.textContent = "Waiting for a controller…";
@@ -256,36 +324,210 @@
         return;
       }
 
-      const [lx = 0, ly = 0, rx = 0, ry = 0] = gamepad.axes;
-      const lt = (gamepad.buttons[6]?.value ?? 0);
-      const rt = (gamepad.buttons[7]?.value ?? 0);
+      messageTimer = Math.max(0, messageTimer - elapsed);
+      if (messageTimer === 0) {
+        overlayMessage = "";
+      }
 
-      const deadZone = 0.15;
+      const [lx = 0, ly = 0, rx = 0, ry = 0] = gamepad.axes;
+      const lt = gamepad.buttons[6]?.value ?? 0;
+      const rt = gamepad.buttons[7]?.value ?? 0;
+
+      const deadZone = 0.18;
       const filteredLX = Math.abs(lx) > deadZone ? lx : 0;
       const filteredLY = Math.abs(ly) > deadZone ? ly : 0;
       const filteredRX = Math.abs(rx) > deadZone ? rx : 0;
 
-      drone.angle += filteredRX * 0.06;
-      drone.speed = Math.min(drone.maxSpeed * drone.boost, Math.hypot(filteredLX, filteredLY));
+      const throttle = -filteredLY;
+      const steering = filteredLX;
+      const boostHeld = rt > 0.12;
+      const brakeHeld = lt > 0.2;
+      const driftHeld = gamepad.buttons[5]?.pressed ?? false; // RB
+      const jumpPressed = gamepad.buttons[0]?.pressed ?? false; // A
 
-      const direction = Math.atan2(filteredLY, filteredLX);
-      if (drone.speed > 0.05) {
-        drone.x += Math.cos(direction + drone.angle) * drone.speed * 5;
-        drone.y += Math.sin(direction + drone.angle) * drone.speed * 5;
+      car.boostReserve += boostHeld ? -elapsed * 0.08 : elapsed * 0.06;
+      car.boostReserve = Math.max(0, Math.min(100, car.boostReserve));
+      const turboFactor = 0.16 + (boostHeld ? 0.28 * (car.boostReserve / 100) + 0.24 : 0);
+
+      const turnAssist = driftHeld ? 0.11 : 0.07;
+      car.angle += steering * (turnAssist + Math.min(0.03, Math.hypot(car.vx, car.vz) * 0.002));
+
+      const accel = turboFactor * throttle;
+      const sin = Math.sin(car.angle);
+      const cos = Math.cos(car.angle);
+      car.vx += sin * accel * dt;
+      car.vz += cos * accel * dt;
+
+      const driftFriction = driftHeld ? 0.9 : 0.94;
+      car.vx *= driftFriction;
+      car.vz *= driftFriction;
+
+      if (brakeHeld) {
+        car.vx *= 0.85;
+        car.vz *= 0.85;
       }
 
-      drone.boost = gamepad.buttons[0]?.pressed || gamepad.buttons[1]?.pressed ? 1.6 : 1;
-      drone.z += (rt - lt) * 0.8;
-      drone.z = Math.max(-20, Math.min(20, drone.z));
+      if (driftHeld) {
+        car.vx += steering * cos * 0.12;
+        car.vz -= steering * sin * 0.12;
+      }
 
-      if (drone.x < 0) drone.x = canvas.width;
-      if (drone.x > canvas.width) drone.x = 0;
-      if (drone.y < 0) drone.y = canvas.height;
-      if (drone.y > canvas.height) drone.y = 0;
+      car.x += car.vx * dt;
+      car.z += car.vz * dt;
+
+      const xLimit = arena.width / 2 - 2.5;
+      const zLimit = arena.depth / 2 - 3.5;
+      if (car.x < -xLimit) {
+        car.x = -xLimit;
+        car.vx *= -0.4;
+      } else if (car.x > xLimit) {
+        car.x = xLimit;
+        car.vx *= -0.4;
+      }
+
+      if (car.z < -zLimit) {
+        car.z = -zLimit;
+        car.vz *= -0.35;
+      } else if (car.z > zLimit) {
+        car.z = zLimit;
+        car.vz *= -0.35;
+      }
+
+      car.vy -= 0.055 * dt;
+      car.y += car.vy * dt;
+      if (car.y < 0) {
+        if (car.vy < -0.3) {
+          particles.push({
+            x: car.x,
+            y: 0.2,
+            z: car.z,
+            vx: (Math.random() - 0.5) * 0.8,
+            vy: 0.4,
+            vz: (Math.random() - 0.5) * 0.8,
+            life: 1,
+            hue: 205,
+          });
+        }
+        car.y = 0;
+        car.vy = 0;
+      }
+
+      if (jumpPressed && !jumpLatch && car.y < 0.05) {
+        car.vy = 1.45 + turboFactor * 0.6;
+      }
+      jumpLatch = jumpPressed;
+
+      const speed = Math.hypot(car.vx, car.vz);
+      if (speed > 0.2) {
+        particles.push({
+          x: car.x - sin * 2.8,
+          y: car.y + 0.7,
+          z: car.z - cos * 2.8,
+          vx: -sin * 0.2 + (Math.random() - 0.5) * 0.3,
+          vy: 0.25 + boostHeld * 0.4,
+          vz: -cos * 0.2 + (Math.random() - 0.5) * 0.3,
+          life: 1,
+          hue: boostHeld ? 195 : 215,
+        });
+      }
+
+      ball.vy -= 0.045 * dt;
+      ball.x += ball.vx * dt;
+      ball.y += ball.vy * dt;
+      ball.z += ball.vz * dt;
+
+      const ballXLimit = arena.width / 2 - ball.radius;
+      const ballZLimit = arena.depth / 2 - ball.radius;
+      if (ball.x < -ballXLimit) {
+        ball.x = -ballXLimit;
+        ball.vx *= -0.8;
+      } else if (ball.x > ballXLimit) {
+        ball.x = ballXLimit;
+        ball.vx *= -0.8;
+      }
+
+      if (ball.y < ball.radius) {
+        ball.y = ball.radius;
+        ball.vy *= -0.68;
+        ball.vx *= 0.96;
+        ball.vz *= 0.96;
+      } else if (ball.y > arena.height - ball.radius) {
+        ball.y = arena.height - ball.radius;
+        ball.vy *= -0.6;
+      }
+
+      if (ball.z > ballZLimit) {
+        score.player += 1;
+        announce("Goal! You smashed it.");
+        resetBall(true);
+      } else if (ball.z < -ballZLimit) {
+        score.arena += 1;
+        announce("Own goal… shake it off.");
+        resetBall(false);
+      }
+
+      const dx = ball.x - car.x;
+      const dz = ball.z - car.z;
+      const dist = Math.hypot(dx, dz);
+      const minDist = carRadius + ball.radius;
+      if (dist < minDist) {
+        const nx = dx / (dist || 0.0001);
+        const nz = dz / (dist || 0.0001);
+        const penetration = minDist - dist;
+        ball.x += nx * penetration;
+        ball.z += nz * penetration;
+
+        const relativeX = ball.vx - car.vx;
+        const relativeZ = ball.vz - car.vz;
+        const impact = -(relativeX * nx + relativeZ * nz) + speed * 0.4;
+        if (impact > 0) {
+          ball.vx += nx * impact * 0.9;
+          ball.vz += nz * impact * 0.9;
+        }
+        ball.vy = Math.max(ball.vy, car.vy * 0.6 + Math.abs(throttle) * 0.5 + (boostHeld ? 0.6 : 0));
+        ball.spin = filteredRX * 0.5 + steering * 0.4;
+
+        particles.push({
+          x: ball.x,
+          y: ball.y,
+          z: ball.z,
+          vx: nx * 0.6,
+          vy: 0.35,
+          vz: nz * 0.6,
+          life: 1,
+          hue: 32,
+        });
+      }
+
+      ball.vx *= 0.998;
+      ball.vz *= 0.998;
+      ball.vy *= 0.995;
+      ball.spin *= 0.97;
+
+      cameraSwing = cameraSwing * 0.88 + steering * 0.18;
+
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= elapsed * 0.0014;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.z += p.vz * dt;
+        p.vy -= 0.04 * dt;
+      }
 
       updateButtons(gamepad.buttons);
       updateAxes(gamepad.axes);
       updateCanvas();
+
+      if (overlayMessage) {
+        status.innerHTML = `<strong>${overlayMessage}</strong><br>Score ${score.player} - ${score.arena}`;
+      } else {
+        status.textContent = `Connected: ${gamepad.id} | Score ${score.player} - ${score.arena}`;
+      }
 
       rafId = requestAnimationFrame(update);
     }
@@ -311,80 +553,195 @@
       });
     }
 
+    function drawPolygon(points, stroke = true, fill = false, fillStyle = "") {
+      if (points.length === 0) return;
+      ctx.beginPath();
+      ctx.moveTo(points[0].x, points[0].y);
+      for (let i = 1; i < points.length; i++) {
+        ctx.lineTo(points[i].x, points[i].y);
+      }
+      ctx.closePath();
+      if (fill) {
+        const previous = ctx.fillStyle;
+        if (fillStyle) ctx.fillStyle = fillStyle;
+        ctx.fill();
+        ctx.fillStyle = previous;
+      }
+      if (stroke) {
+        ctx.stroke();
+      }
+    }
+
     function updateCanvas() {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-      ctx.fillStyle = "rgba(93, 160, 255, 0.08)";
+      const background = ctx.createLinearGradient(0, 0, 0, canvas.height);
+      background.addColorStop(0, "#090c13");
+      background.addColorStop(0.55, "#0b1321");
+      background.addColorStop(1, "#04070d");
+      ctx.fillStyle = background;
       ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-      ctx.strokeStyle = "rgba(93, 160, 255, 0.2)";
+      const floorCorners = [
+        projectPoint(-arena.width / 2, 0, -arena.depth / 2),
+        projectPoint(arena.width / 2, 0, -arena.depth / 2),
+        projectPoint(arena.width / 2, 0, arena.depth / 2),
+        projectPoint(-arena.width / 2, 0, arena.depth / 2),
+      ];
+
+      ctx.strokeStyle = "rgba(109, 180, 255, 0.28)";
+      ctx.lineWidth = 2;
+      drawPolygon(floorCorners, true, true, "rgba(20, 34, 58, 0.75)");
+
+      ctx.strokeStyle = "rgba(109, 180, 255, 0.18)";
       ctx.lineWidth = 1;
-      const gridSize = 50;
-      for (let x = 0; x <= canvas.width; x += gridSize) {
+      for (let i = -2; i <= 2; i++) {
+        const offset = (arena.width / 2) * (i / 3);
+        const front = projectPoint(offset, 0, -arena.depth / 2);
+        const back = projectPoint(offset, 0, arena.depth / 2);
         ctx.beginPath();
-        ctx.moveTo(x, 0);
-        ctx.lineTo(x, canvas.height);
-        ctx.stroke();
-      }
-      for (let y = 0; y <= canvas.height; y += gridSize) {
-        ctx.beginPath();
-        ctx.moveTo(0, y);
-        ctx.lineTo(canvas.width, y);
+        ctx.moveTo(front.x, front.y);
+        ctx.lineTo(back.x, back.y);
         ctx.stroke();
       }
 
-      particles.push({
-        x: drone.x,
-        y: drone.y,
-        alpha: 1,
-        size: 6 + Math.abs(drone.z) * 0.6,
-      });
+      const midFront = projectPoint(-arena.width / 2, 0, 0);
+      const midBack = projectPoint(arena.width / 2, 0, 0);
+      ctx.strokeStyle = "rgba(255, 207, 111, 0.45)";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(midFront.x, midFront.y);
+      ctx.lineTo(midBack.x, midBack.y);
+      ctx.stroke();
 
-      ctx.fillStyle = "rgba(93, 160, 255, 0.6)";
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const p = particles[i];
-        p.alpha -= 0.015;
-        p.size *= 0.97;
-        if (p.alpha <= 0.05) {
-          particles.splice(i, 1);
-          continue;
-        }
-        ctx.globalAlpha = p.alpha;
+      const goalHeight = 12;
+      const goalWidth = arena.width - 6;
+      const goalFrontLeft = projectPoint(-goalWidth / 2, goalHeight, arena.depth / 2);
+      const goalFrontRight = projectPoint(goalWidth / 2, goalHeight, arena.depth / 2);
+      const goalBackLeft = projectPoint(-goalWidth / 2, goalHeight, -arena.depth / 2);
+      const goalBackRight = projectPoint(goalWidth / 2, goalHeight, -arena.depth / 2);
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.14)";
+      ctx.lineWidth = 2;
+      drawPolygon([
+        projectPoint(-goalWidth / 2, 0, arena.depth / 2),
+        projectPoint(goalWidth / 2, 0, arena.depth / 2),
+        goalFrontRight,
+        goalFrontLeft,
+      ]);
+
+      drawPolygon([
+        projectPoint(-goalWidth / 2, 0, -arena.depth / 2),
+        projectPoint(goalWidth / 2, 0, -arena.depth / 2),
+        goalBackRight,
+        goalBackLeft,
+      ]);
+
+      ctx.globalAlpha = 0.4;
+      particles.forEach((p) => {
+        const { x, y, scale } = projectPoint(p.x, p.y, p.z);
         ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(1, p.size), 0, Math.PI * 2);
+        ctx.fillStyle = `hsla(${p.hue}, 90%, 65%, ${Math.max(0.1, p.life)})`;
+        ctx.arc(x, y, Math.max(1.5, 12 * scale * p.life), 0, Math.PI * 2);
         ctx.fill();
-      }
+      });
       ctx.globalAlpha = 1;
 
-      ctx.save();
-      ctx.translate(drone.x, drone.y);
-      ctx.rotate(drone.angle);
+      const carLength = 6;
+      const carWidth = 3.8;
+      const carHeight = 2.2;
+      const sin = Math.sin(car.angle);
+      const cos = Math.cos(car.angle);
+      const transformLocal = (lx, ly, lz = 0) => {
+        return projectPoint(
+          car.x + lx * sin + ly * cos,
+          car.y + lz,
+          car.z + lx * cos - ly * sin
+        );
+      };
 
-      const gradient = ctx.createLinearGradient(-20, -20, 20, 20);
-      gradient.addColorStop(0, "rgba(93, 160, 255, 0.3)");
-      gradient.addColorStop(1, "rgba(152, 202, 255, 0.9)");
+      const carBody = [
+        transformLocal(carLength / 2, carWidth / 2, 0.6),
+        transformLocal(carLength / 2, -carWidth / 2, 0.6),
+        transformLocal(-carLength / 2, -carWidth / 2, 0.3),
+        transformLocal(-carLength / 2, carWidth / 2, 0.3),
+      ];
 
-      ctx.fillStyle = gradient;
+      ctx.strokeStyle = "rgba(120, 190, 255, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.fillStyle = "rgba(44, 120, 255, 0.55)";
+      drawPolygon(carBody, true, true);
+
+      const roof = [
+        transformLocal(0.8, 1.2, carHeight),
+        transformLocal(1.4, -1.2, carHeight - 0.3),
+        transformLocal(-2, -1.1, carHeight - 0.6),
+        transformLocal(-2.4, 1.1, carHeight - 0.4),
+      ];
+      ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+      drawPolygon(roof, false, true);
+
+      const wheelOffsets = [
+        [carLength / 2 - 1.2, carWidth / 2 + 0.6],
+        [carLength / 2 - 1.2, -carWidth / 2 - 0.6],
+        [-carLength / 2 + 0.8, carWidth / 2 + 0.6],
+        [-carLength / 2 + 0.8, -carWidth / 2 - 0.6],
+      ];
+      ctx.fillStyle = "rgba(20, 26, 35, 0.95)";
+      wheelOffsets.forEach(([lx, ly]) => {
+        const { x, y, scale } = transformLocal(lx, ly, 0.2);
+        const radius = 10 * scale;
+        ctx.beginPath();
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(120, 190, 255, 0.5)";
+        ctx.stroke();
+      });
+
+      const ballPos = projectPoint(ball.x, ball.y, ball.z);
+      const shadow = projectPoint(ball.x, 0, ball.z);
+      const ballSize = Math.max(8, ball.radius * 10 * ballPos.scale);
+
+      const shadowSize = Math.max(6, ball.radius * 12 * shadow.scale);
+      const shadowGradient = ctx.createRadialGradient(
+        shadow.x,
+        shadow.y,
+        0,
+        shadow.x,
+        shadow.y,
+        shadowSize
+      );
+      shadowGradient.addColorStop(0, "rgba(12, 18, 28, 0.6)");
+      shadowGradient.addColorStop(1, "rgba(12, 18, 28, 0)");
+      ctx.fillStyle = shadowGradient;
       ctx.beginPath();
-      ctx.moveTo(0, -26);
-      ctx.lineTo(26, 10);
-      ctx.lineTo(-26, 10);
-      ctx.closePath();
+      ctx.arc(shadow.x, shadow.y, shadowSize, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = "rgba(12, 19, 32, 0.9)";
+      const ballGradient = ctx.createRadialGradient(
+        ballPos.x - ball.spin * 6,
+        ballPos.y - ball.spin * 4,
+        ballSize * 0.3,
+        ballPos.x,
+        ballPos.y,
+        ballSize
+      );
+      ballGradient.addColorStop(0, "#ffe29f");
+      ballGradient.addColorStop(0.4, "#ffc15c");
+      ballGradient.addColorStop(1, "rgba(255, 120, 48, 0.75)");
+      ctx.fillStyle = ballGradient;
       ctx.beginPath();
-      ctx.arc(0, 0, 10 + Math.abs(drone.z) * 0.25, 0, Math.PI * 2);
+      ctx.arc(ballPos.x, ballPos.y, ballSize, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = "rgba(93, 160, 255, 0.75)";
-      ctx.fillRect(-4, 12, 8, 18);
-      ctx.restore();
-
-      ctx.fillStyle = "rgba(232, 236, 245, 0.7)";
-      ctx.font = "16px 'Segoe UI', sans-serif";
-      ctx.fillText(`Altitude: ${drone.z.toFixed(1)}m`, 16, 26);
-      ctx.fillText("Left stick: steer | Right stick: rotate", 16, canvas.height - 32);
+      ctx.fillStyle = "rgba(232, 236, 245, 0.8)";
+      ctx.font = "18px 'Segoe UI', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`Arena ${score.arena}`, canvas.width * 0.22, 34);
+      ctx.fillText(`You ${score.player}`, canvas.width * 0.78, 34);
+      ctx.font = "14px 'Segoe UI', sans-serif";
+      ctx.fillText("LS: steer / throttle · RT: boost · LT: brake · RB: drift · A: jump", canvas.width / 2, canvas.height - 22);
+      ctx.textAlign = "left";
     }
 
     window.addEventListener("gamepadconnected", connectHandler);
@@ -392,6 +749,7 @@
 
     if (navigator.getGamepads().length > 0) {
       status.textContent = "Checking controllers… press any button.";
+      lastTimestamp = performance.now();
       requestAnimationFrame(update);
     }
 
